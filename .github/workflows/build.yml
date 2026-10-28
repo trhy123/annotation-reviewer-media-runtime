@@ -67,6 +67,7 @@ jobs:
       - name: Set up MSYS2 UCRT64
         uses: msys2/setup-msys2@v2
         with:
+          cache: false
           msystem: UCRT64
           update: true
           path-type: inherit
