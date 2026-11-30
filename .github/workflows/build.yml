@@ -273,6 +273,7 @@ jobs:
             libfribidi-dev \
             libharfbuzz-dev \
             libfontconfig1-dev \
+            libasound2-dev \
             libva-dev \
             libdrm-dev
           python3 -m pip install --user 'meson>=1.3,<2'

@@ -88,6 +88,12 @@ clone_ref https://github.com/libass/libass.git "${LIBASS_REF}" "${SRC}/libass"
 clone_ref https://github.com/haasn/libplacebo.git "${LIBPLACEBO_REF}" "${SRC}/libplacebo"
 clone_ref https://github.com/FFmpeg/FFmpeg.git "${FFMPEG_REF}" "${SRC}/ffmpeg"
 clone_ref https://github.com/mpv-player/mpv.git "${MPV_REF}" "${SRC}/mpv"
+if [[ "${TARGET}" == windows-* ]]; then
+  clone_ref https://github.com/FFmpeg/nv-codec-headers.git "${NV_CODEC_HEADERS_REF}" "${SRC}/nv-codec-headers"
+  make -C "${SRC}/nv-codec-headers" PREFIX="${DEPS}" install
+  export PKG_CONFIG_PATH="${DEPS}/lib/pkgconfig:${PKG_CONFIG_PATH}"
+  git -C "${SRC}/mpv" apply "${ROOT}/scripts/mpv-d3d11-decode-device.patch"
+fi
 
 git -C "${SRC}/libplacebo" submodule update -q --init --recursive --depth 1 || true
 
@@ -159,9 +165,11 @@ meson install -C "${SRC}/libplacebo/build"
 section "Build FFmpeg/ffprobe with shared libav*"
 pushd "${SRC}/ffmpeg" >/dev/null
 FF_EXTRA_ARGS=()
-if [[ "${TARGET}" == linux-* ]]; then
-  FF_EXTRA_ARGS+=(--enable-vaapi --enable-libdrm)
-fi
+case "${TARGET}" in
+  windows-amd64) FF_EXTRA_ARGS+=(--enable-d3d11va --enable-dxva2 --enable-ffnvcodec --enable-cuda --enable-nvdec --enable-nvenc) ;;
+  macos-*) FF_EXTRA_ARGS+=(--enable-videotoolbox) ;;
+  linux-amd64) FF_EXTRA_ARGS+=(--enable-vaapi --enable-libdrm) ;;
+esac
 ./configure \
   --prefix="${PREFIX}" \
   --enable-shared \
@@ -193,7 +201,9 @@ case "${TARGET}" in
   windows-amd64)
     MPV_PLATFORM_ARGS+=(
       -Dwin32-smtc=disabled
-      -Dwasapi=disabled
+      -Dwasapi=enabled
+      -Dcuda-hwaccel=enabled
+      -Dcuda-interop=enabled
       # libplacebo v7 contains C++20 code, while the shared mpv target is
       # linked through the C compiler on MinGW. Add the C++ runtime explicitly.
       -Dc_link_args=-lstdc++
@@ -208,6 +218,7 @@ case "${TARGET}" in
   linux-amd64)
     MPV_PLATFORM_ARGS+=(
       -Djack=disabled
+      -Dalsa=enabled
       -Dpipewire=disabled
       -Dpulse=disabled
       # libplacebo v7 contains C++20 code, but mpv is linked by the C driver.
@@ -336,6 +347,24 @@ fi
 
 "${RUNTIME_FFMPEG}" -hide_banner -version | head -n 3
 "${RUNTIME_FFPROBE}" -hide_banner -version | head -n 3
+
+hardware_methods="$("${RUNTIME_FFMPEG}" -hide_banner -hwaccels)"
+case "${TARGET}" in
+  windows-*) required_hw=(d3d11va dxva2 cuda) ;;
+  macos-*) required_hw=(videotoolbox) ;;
+  linux-*) required_hw=(vaapi) ;;
+esac
+for method in "${required_hw[@]}"; do
+  grep -Eq "^${method}[[:space:]]*$" <<< "${hardware_methods}" ||
+    { echo "packaged FFmpeg is missing ${method}" >&2; exit 1; }
+done
+if [[ "${TARGET}" == windows-* ]]; then
+  encoders="$("${RUNTIME_FFMPEG}" -hide_banner -encoders)"
+  for encoder in h264_nvenc hevc_nvenc; do
+    grep -Eq "[[:space:]]${encoder}[[:space:]]" <<< "${encoders}" ||
+      { echo "packaged FFmpeg is missing ${encoder}" >&2; exit 1; }
+  done
+fi
 
 PACKAGED_MP4="${WORK}/packaged-sample.mp4"
 "${RUNTIME_FFMPEG}" -hide_banner -loglevel error -y \

@@ -1,0 +1,53 @@
+--- a/video/hwdec.h
++++ b/video/hwdec.h
+@@ -95,6 +95,7 @@
+
+ struct hwcontext_create_dev_params {
+     bool probing;   // if true, don't log errors if unavailable
++    const char *d3d11_device;
+ };
+
+ // Per AV_HWDEVICE_TYPE_* functions, queryable via hwdec_get_hwcontext_fns().
+--- a/video/decode/vd_lavc.c
++++ b/video/decode/vd_lavc.c
+@@ -138,6 +138,7 @@
+     int software_fallback;
+     char **hwdec_api;
+     char *hwdec_codecs;
++    char *d3d11_device;
+     int hwdec_image_format;
+     int hwdec_extra_frames;
+     int hwdec_threads;
+@@ -150,6 +151,7 @@
+             .flags = M_OPT_OPTIONAL_PARAM | M_OPT_ALLOW_NO | UPDATE_HWDEC},
+         {"hwdec-codecs", OPT_STRING(hwdec_codecs),
+             .flags = UPDATE_HWDEC},
++        {"d3d11-decode-device", OPT_STRING(d3d11_device), .flags = UPDATE_HWDEC},
+         {"hwdec-extra-frames", OPT_INT(hwdec_extra_frames), M_RANGE(0, 256),
+             .flags = UPDATE_VD},
+         {"hwdec-image-format", OPT_IMAGEFORMAT(hwdec_image_format),
+@@ -466,6 +468,7 @@
+         if (fns && fns->create_dev) {
+             struct hwcontext_create_dev_params params = {
+                 .probing = autoprobe,
++                .d3d11_device = ctx->hwdec_opts->d3d11_device,
+             };
+             return fns->create_dev(vd->global, vd->log, &params);
+         } else {
+--- a/video/d3d.c
++++ b/video/d3d.c
+@@ -114,5 +114,14 @@
+ static struct AVBufferRef *d3d11_create_standalone(struct mpv_global *global,
+         struct mp_log *plog, struct hwcontext_create_dev_params *params)
+ {
++    if (params && params->d3d11_device && params->d3d11_device[0]) {
++        AVBufferRef *device = NULL;
++        if (av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_D3D11VA,
++                                  params->d3d11_device, NULL, 0) < 0) {
++            mp_err(plog, "Failed to open requested D3D11 decode adapter.\n");
++            return NULL;
++        }
++        return device;
++    }
+     ID3D11Device *device = NULL;
+     HRESULT hr;

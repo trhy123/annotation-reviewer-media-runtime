@@ -61,6 +61,7 @@ Windows keeps `libmpv` and all runtime DLL dependencies beside `ffmpeg.exe` and 
 ## Feature scope
 
 The build uses moderate pruning rather than an extreme codec whitelist. FFmpeg keeps its native codecs, demuxers, muxers and filters while removing network protocols, capture devices, `ffplay`, documentation and debug output. External library autodetection is disabled; x264 is enabled explicitly.
+Windows enables D3D11VA, DXVA2, NVDEC and H.264/HEVC NVENC. NVIDIA support uses pinned SDK headers and the installed display driver. The libmpv build supports explicit DXGI adapter indices for D3D11 copy-back decode. Preview audio uses WASAPI on Windows, Core Audio on macOS and ALSA on Linux. CI checks the packaged hardware interfaces and encoder list. Actual hardware acceleration requires a supported device and driver.
 
 libmpv is built as a shared library with the render API and OpenGL/plain-GL support. The CLI player, scripting engines, optical-disc support, archive support, VapourSynth and several optional rendering/output integrations are disabled.
 
