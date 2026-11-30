@@ -75,7 +75,7 @@ clone_ref() {
   git init -q "${dst}"
   git -C "${dst}" remote add origin "${url}"
   git -C "${dst}" fetch -q --depth 1 origin "${ref}"
-  git -C "${dst}" checkout -q --detach FETCH_HEAD
+  git -c core.autocrlf=false -C "${dst}" checkout -q --detach FETCH_HEAD
 }
 
 section() {
